@@ -124,6 +124,168 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
       if (mounted) setState(() => _loading = false);
     }
   }
+  Future<void> _openForgotPasswordDialog() async {
+    final emailController = TextEditingController();
+    final codeController = TextEditingController();
+    final newPassController = TextEditingController();
+    bool codeSent = false;
+    bool busy = false;
+    String? dialogError;
+    String? dialogInfo;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          Future<void> sendCode() async {
+            final email = emailController.text.trim();
+            if (email.isEmpty || !email.contains('@')) {
+              setDialogState(() => dialogError = 'Enter a valid email address.');
+              return;
+            }
+            setDialogState(() {
+              busy = true;
+              dialogError = null;
+              dialogInfo = null;
+            });
+            try {
+              await widget.api.requestPasswordReset(email);
+              setDialogState(() {
+                codeSent = true;
+                dialogInfo = 'Reset code sent! Check your email.';
+              });
+            } catch (e) {
+              setDialogState(
+                () => dialogError = e.toString().replaceFirst('Exception: ', ''),
+              );
+            } finally {
+              setDialogState(() => busy = false);
+            }
+          }
+
+          Future<void> confirmReset() async {
+            final email = emailController.text.trim();
+            final code = codeController.text.trim();
+            final newPassword = newPassController.text;
+            if (code.isEmpty || newPassword.length < 6) {
+              setDialogState(
+                () => dialogError =
+                    'Enter the code and a password (min 6 characters).',
+              );
+              return;
+            }
+            setDialogState(() {
+              busy = true;
+              dialogError = null;
+            });
+            try {
+              await widget.api.resetPassword(
+                email: email,
+                code: code,
+                newPassword: newPassword,
+              );
+              if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+              if (!mounted) return;
+              ScaffoldMessenger.of(this.context).showSnackBar(
+                const SnackBar(
+                  content: Text('Password reset! You can now sign in.'),
+                ),
+              );
+            } catch (e) {
+              setDialogState(
+                () => dialogError = e.toString().replaceFirst('Exception: ', ''),
+              );
+            } finally {
+              setDialogState(() => busy = false);
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('Reset Admin Password'),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: emailController,
+                    enabled: !codeSent && !busy,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Admin Email',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (codeSent) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: codeController,
+                      enabled: !busy,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Reset Code',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: newPassController,
+                      enabled: !busy,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'New Password',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                  if (dialogInfo != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      dialogInfo!,
+                      style: const TextStyle(color: Colors.green, fontSize: 13),
+                    ),
+                  ],
+                  if (dialogError != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      dialogError!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: busy ? null : (codeSent ? confirmReset : sendCode),
+                child: busy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(codeSent ? 'Reset Password' : 'Send Code'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      emailController.dispose();
+      codeController.dispose();
+      newPassController.dispose();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +383,12 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                           : (_awaitingOtp ? 'Verify & Sign In' : 'Continue'),
                     ),
                   ),
+                  const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: _openForgotPasswordDialog,
+                      child: const Text('Forgot Password?'),
+                    ),
+
                   if (_awaitingOtp)
                     TextButton(
                       onPressed: _loading

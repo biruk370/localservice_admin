@@ -147,6 +147,31 @@ class AdminApi {
     _pendingChallengeToken = null;
     return user;
   }
+    Future<void> requestPasswordReset(String email) async {
+    await _request(
+      'POST',
+      '/auth/forgot-password',
+      auth: false,
+      body: {'email': email.trim()},
+    );
+  }
+
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await _request(
+      'POST',
+      '/auth/reset-password',
+      auth: false,
+      body: {
+        'email': email.trim(),
+        'code': code.trim(),
+        'newPassword': newPassword,
+      },
+    );
+  }
 
   Future<Map<String, dynamic>> getMe() async {
     return await _request('GET', '/users/me') as Map<String, dynamic>;
